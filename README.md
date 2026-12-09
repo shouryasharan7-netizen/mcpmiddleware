@@ -1,6 +1,7 @@
 # Secure MCP Middleware Gateway
 
-![Tests](https://img.shields.io/badge/tests-22%20passing-success)
+[![Tests](https://github.com/shouryasharan7-netizen/mcpmiddleware/actions/workflows/test.yml/badge.svg)](https://github.com/shouryasharan7-netizen/mcpmiddleware/actions/workflows/test.yml)
+[![Docker](https://github.com/shouryasharan7-netizen/mcpmiddleware/actions/workflows/docker.yml/badge.svg)](https://github.com/shouryasharan7-netizen/mcpmiddleware/actions/workflows/docker.yml)
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![MCP](https://img.shields.io/badge/MCP-2025--03--26-purple)
