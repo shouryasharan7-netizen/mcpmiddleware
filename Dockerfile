@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && mkdir -p /var/lib/mcp \
     && chown -R 10001:10001 /var/lib/mcp
 
-COPY main.py adapters.py security.py ./
+COPY main.py adapters.py security.py pipeline.py guardrails.py telemetry.py ./
 USER 10001:10001
 
 EXPOSE 8080
