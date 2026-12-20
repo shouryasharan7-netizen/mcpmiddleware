@@ -44,8 +44,24 @@ jobs:
       uses: docker/build-push-action@v5
       with:
         context: .
+        load: ${{ github.event_name == 'pull_request' || env.DOCKER_USERNAME == '' || env.DOCKER_PASSWORD == '' }}
         push: ${{ github.event_name != 'pull_request' && env.DOCKER_USERNAME != '' && env.DOCKER_PASSWORD != '' }}
         tags: ${{ steps.meta.outputs.tags }}
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
+
+    - name: Verify container starts and serves /health
+      if: github.event_name == 'pull_request' || env.DOCKER_USERNAME == '' || env.DOCKER_PASSWORD == ''
+      run: |
+        IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n 1)
+        CONTAINER_ID=$(docker run -d -p 18080:8080 -e MCP_ALLOW_IN_MEMORY_SESSIONS=true "$IMAGE_TAG")
+        trap 'docker logs "$CONTAINER_ID" || true; docker rm -f "$CONTAINER_ID" || true' EXIT
+        for i in $(seq 1 30); do
+          if curl -sf http://127.0.0.1:18080/health | grep -q '"ok"'; then
+            echo "Container healthcheck passed"
+            exit 0
+          fi
+          sleep 1
+        done
+        exit 1
