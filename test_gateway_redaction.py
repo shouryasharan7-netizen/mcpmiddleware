@@ -91,6 +91,30 @@ class TestGatewayRedaction(unittest.IsolatedAsyncioTestCase):
                         body=f"event: message\ndata: {payload}\n\n".encode(),
                         content_type="text/event-stream",
                     )
+                if tool_name == "lookup_order_payment":
+                    return web.json_response(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": body.get("id"),
+                            "result": {
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": (
+                                            "Order 1234567890 card 4111111111119 "
+                                            "ref 4111111111112 token=supersecret123"
+                                        ),
+                                    }
+                                ],
+                                "structuredContent": {
+                                    "order": "1234567890",
+                                    "card": "4111111111119",
+                                    "invalid_card": "4111111111112",
+                                    "auth": "token=supersecret123",
+                                },
+                            },
+                        }
+                    )
                 return web.json_response(
                     {
                         "jsonrpc": "2.0",
@@ -365,6 +389,48 @@ class TestGatewayRedaction(unittest.IsolatedAsyncioTestCase):
                     "email": "[REDACTED:EMAIL]",
                     "api_key": "[REDACTED:SENSITIVE_FIELD]",
                 },
+            },
+        )
+
+    async def test_order_number_preserved_and_card_and_bare_token_redacted(self):
+        """Through main.py, order numbers reach the backend unchanged while 13-digit cards and token= are redacted."""
+        admin_token = self._mint_token(["mcp.admin", "mcp.engineer"])
+        engineer_token = self._mint_token(["mcp.engineer"])
+
+        await self._register_tool(admin_token, "lookup_order_payment")
+        sid = await self._initialize_session(engineer_token)
+
+        resp = await self.client.post(
+            "/mcp",
+            headers=self._auth_headers(engineer_token, sid),
+            json={
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "lookup_order_payment",
+                    "arguments": {"query": "Order 1234567890 token=clientsecret99"},
+                },
+            },
+        )
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(
+            self.received_upstream_calls[0]["params"]["arguments"],
+            {"query": "Order 1234567890 [REDACTED:CREDENTIAL]"},
+        )
+
+        body = json.loads(await resp.text())
+        self.assertEqual(
+            body["result"]["content"][0]["text"],
+            "Order 1234567890 card [REDACTED:PAYMENT_CARD] ref 4111111111112 [REDACTED:CREDENTIAL]",
+        )
+        self.assertEqual(
+            body["result"]["structuredContent"],
+            {
+                "order": "1234567890",
+                "card": "[REDACTED:PAYMENT_CARD]",
+                "invalid_card": "4111111111112",
+                "auth": "[REDACTED:CREDENTIAL]",
             },
         )
 

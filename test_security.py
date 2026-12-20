@@ -75,10 +75,13 @@ class TestRedactText(unittest.TestCase):
 
     def test_phone_redacted(self):
         counts = {}
-        text = "Call (555) 123-4567 or +1-555-987-6543"
+        text = "Call (555) 123-4567, +1-555-987-6543, 555.123.4567, or +15551234567"
         result = redact_text(text, counts)
-        self.assertEqual(result, "Call [REDACTED:PHONE] or [REDACTED:PHONE]")
-        self.assertEqual(counts, {"PHONE": 2})
+        self.assertEqual(
+            result,
+            "Call [REDACTED:PHONE], [REDACTED:PHONE], [REDACTED:PHONE], or [REDACTED:PHONE]",
+        )
+        self.assertEqual(counts, {"PHONE": 4})
 
     def test_valid_payment_cards_redacted(self):
         counts = {}
@@ -97,8 +100,10 @@ class TestRedactText(unittest.TestCase):
         cases = [
             "Failed Luhn 4111-1111-1111-1112",
             "Failed Luhn 4111 1111 1111 1112",
+            "Failed Luhn 4111-111-111-1112",
             "Order ORD-904218 shipped to warehouse 42",
             "Invoice #88442211 confirmed for 3 items",
+            "Usage tokens=5 token_count=12",
         ]
         for sample in cases:
             counts = {}
@@ -116,33 +121,29 @@ class TestRedactText(unittest.TestCase):
             self.assertEqual(result, "[REDACTED:EMPLOYEE_ID] works on [REDACTED:PROPRIETARY]")
             self.assertEqual(counts, {"EMPLOYEE_ID": 1, "PROPRIETARY": 1})
 
-    @unittest.expectedFailure
     def test_ten_digit_order_number_not_redacted_as_phone(self):
-        # Known bug: PHONE pattern has optional separators so bare 10-digit numbers match.
         counts = {}
         text = "Order 1234567890 confirmed"
         self.assertEqual(redact_text(text, counts), text)
+        self.assertEqual(counts, {})
 
-    @unittest.expectedFailure
     def test_thirteen_digit_invalid_luhn_not_redacted(self):
-        # Known bug: PHONE pattern matches 13-digit numbers before CARD runs.
         counts = {}
         text = "Reference 4111111111112"
         self.assertEqual(redact_text(text, counts), text)
+        self.assertEqual(counts, {})
 
-    @unittest.expectedFailure
     def test_thirteen_digit_valid_card_labeled_payment_card(self):
-        # Known bug: 13-digit valid Luhn card is matched by PHONE before CARD.
         counts = {}
-        redact_text("Card 4111111111111", counts)
+        result = redact_text("Card 4111111111119", counts)
+        self.assertEqual(result, "Card [REDACTED:PAYMENT_CARD]")
         self.assertEqual(counts, {"PAYMENT_CARD": 1})
 
-    @unittest.expectedFailure
     def test_bare_token_key_redacted_as_credential(self):
-        # Known bug: CREDENTIAL pattern matches access_token/refresh_token but not bare token=.
         counts = {}
         result = redact_text("token=supersecret123", counts)
         self.assertEqual(result, "[REDACTED:CREDENTIAL]")
+        self.assertEqual(counts, {"CREDENTIAL": 1})
 
 
 class TestRedactTree(unittest.TestCase):

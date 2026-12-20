@@ -7,16 +7,22 @@ import re
 
 PATTERNS = [
     ("PRIVATE_KEY", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.I | re.S)),
-    ("CREDENTIAL", re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\b\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)")),
+    ("CREDENTIAL", re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|secret|token)\b\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)")),
     ("BEARER_TOKEN", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")),
     ("AWS_ACCESS_KEY", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
     ("GITHUB_TOKEN", re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{30,}\b")),
     ("SLACK_TOKEN", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("SSN", re.compile(r"\b(?!000|666|9\d\d)\d{3}[- ](?!00)\d{2}[- ](?!0000)\d{4}\b")),
     ("EMAIL", re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)),
-    ("PHONE", re.compile(r"(?<!\w)(?:\+?\d{1,3}[ .-]?)?(?:\(?\d{3}\)?[ .-]?)\d{3}[ .-]?\d{4}(?!\w)")),
 ]
 CARD = re.compile(r"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)")
+PHONE = re.compile(
+    r"(?<![\w-])(?:"
+    r"\+\d{1,3}[ .-]?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}"
+    r"|\(\d{3}\)[ .-]?\d{3}[ .-]?\d{4}"
+    r"|(?:\d{1,3}[ .-])?\d{3}[ .-]\d{3}[ .-]\d{4}"
+    r")(?![\w-])"
+)
 SENSITIVE_KEYS = re.compile(r"(?i)(password|passwd|secret|token|api[_-]?key|private[_-]?key|credential|authorization|cookie|ssn|social_security|credit.?card|card_number)")
 
 
@@ -44,6 +50,8 @@ def redact_text(value: str, counts: dict[str, int] | None = None) -> str:
         counts["PAYMENT_CARD"] = counts.get("PAYMENT_CARD", 0) + 1
         return "[REDACTED:PAYMENT_CARD]"
     value = CARD.sub(card_replace, value)
+    value, phone_matches = PHONE.subn("[REDACTED:PHONE]", value)
+    if phone_matches: counts["PHONE"] = counts.get("PHONE", 0) + phone_matches
 
     custom = json.loads(os.getenv("MCP_DLP_CUSTOM_PATTERNS", "{}"))
     for label, expression in custom.items():
