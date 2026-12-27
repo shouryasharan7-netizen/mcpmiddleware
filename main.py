@@ -97,9 +97,31 @@ LATENCY = METER.create_histogram("mcp.gateway.request.duration", unit="ms")
 JWKS = PyJWKClient(os.environ.get("MCP_OIDC_JWKS_URI", "https://invalid.local/jwks"), cache_jwk_set=True)
 
 
+def _dev_anonymous_enabled() -> bool:
+    """Return True when local-only anonymous dev mode is explicitly enabled."""
+    return os.getenv("MCP_DEV_ALLOW_ANONYMOUS", "").lower() == "true"
+
+
+def _validate_dev_auth_config() -> bool:
+    """Fail closed if anonymous dev mode is combined with OIDC or missing dev session opt-in."""
+    if not _dev_anonymous_enabled():
+        return False
+    oidc_vars = [name for name in ("MCP_OIDC_ISSUER", "MCP_OIDC_AUDIENCE", "MCP_OIDC_JWKS_URI") if os.getenv(name)]
+    if oidc_vars:
+        raise RuntimeError(
+            f"MCP_DEV_ALLOW_ANONYMOUS cannot be enabled when OIDC is configured ({', '.join(oidc_vars)})"
+        )
+    if os.getenv("MCP_ALLOW_IN_MEMORY_SESSIONS", "").lower() != "true":
+        raise RuntimeError("MCP_DEV_ALLOW_ANONYMOUS requires MCP_ALLOW_IN_MEMORY_SESSIONS=true")
+    return True
+
+
 def bearer_identity(request):
     token = request.headers.get("Authorization", "")
     if not token.startswith("Bearer "):
+        if not token and _validate_dev_auth_config():
+            return {"sub": "local-dev", "roles": ["mcp.admin", "mcp.engineer"],
+                    "session": "local-dev", "model": "local-dev"}
         raise web.HTTPUnauthorized(text="bearer token required")
     issuer, audience = os.getenv("MCP_OIDC_ISSUER"), os.getenv("MCP_OIDC_AUDIENCE")
     if not issuer or not audience or "MCP_OIDC_JWKS_URI" not in os.environ:
@@ -853,6 +875,7 @@ async def telemetry_middleware(request, handler):
 
 
 async def startup(app):
+    dev_anonymous = _validate_dev_auth_config()
     if bool(os.getenv("MCP_AUDIT_WEBHOOK_URL")) != bool(os.getenv("MCP_SPLUNK_HEC_TOKEN")):
         raise RuntimeError("Configure both MCP_AUDIT_WEBHOOK_URL and MCP_SPLUNK_HEC_TOKEN for HEC delivery")
     app["http"] = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=10), auto_decompress=False)
@@ -860,6 +883,8 @@ async def startup(app):
     if app["sessions"].redis:
         await app["sessions"].redis.ping()
     app["logger"] = __import__("logging").getLogger("gateway")
+    if dev_anonymous:
+        app["logger"].warning("MCP_DEV_ALLOW_ANONYMOUS=true: anonymous requests allowed for local development only")
     database().close()
     app["audit_worker"] = asyncio.create_task(audit_delivery_worker(app)) if os.getenv("MCP_AUDIT_WEBHOOK_URL") else None
     
