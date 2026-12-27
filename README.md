@@ -77,8 +77,9 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 
-# Configure minimal settings (for local development)
+# Configure minimal settings (for local development only)
 export MCP_ALLOW_IN_MEMORY_SESSIONS=true
+export MCP_DEV_ALLOW_ANONYMOUS=true
 export MCP_GATEWAY_HOST=127.0.0.1
 export MCP_GATEWAY_PORT=8080
 
