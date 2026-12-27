@@ -27,8 +27,9 @@ services:
       - MCP_PROTECTED_PATHS=["/etc", "/usr", "/var", "/home", "/root"]
       - MCP_MAX_RESPONSE_SIZE=2097152
       
-      # Local development mode (skip OIDC for testing)
+      # Local development mode (in-memory session fallback + anonymous quickstart access; do not enable in production)
       - MCP_ALLOW_IN_MEMORY_SESSIONS=true
+      - MCP_DEV_ALLOW_ANONYMOUS=true
       
       # Logging
       - LOG_LEVEL=INFO
